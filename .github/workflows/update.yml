@@ -1,0 +1,31 @@
+name: Aktualizacja bazy
+on:
+  schedule:
+    - cron: "17 5,17 * * *"   # dwa razy dziennie (UTC)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Opublikuj mimo dużego ubytku danych"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: [build_db.py, rules.json, .github/workflows/update.yml]
+permissions:
+  contents: write
+concurrency: update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 build_db.py --fetch ${{ inputs.force && '--force' || '' }}
+      - name: Publikuj, jeśli coś się zmieniło
+        run: |
+          git add db.json version.json last_check.txt
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Baza: $(python3 -c 'import json;m=json.load(open("version.json"));print(m["patch"], m["generated"])')"
+          git push
