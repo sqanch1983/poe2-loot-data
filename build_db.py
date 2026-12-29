@@ -5,8 +5,8 @@
   python3 build_db.py                  # zbuduj z już pobranych plików (.cache/)
   python3 build_db.py --fetch --force  # pomiń porównanie z poprzednią bazą (po świadomej dużej zmianie)
 
-Źródła: RePoE (bazy, mody), Path of Building PoE2 (unikaty, esencje),
-NeverSink (tier baz i ekonomia). Wymaga tylko biblioteki standardowej.
+Źródła: RePoE (bazy, mody), Path of Building PoE2 (unikaty),
+NeverSink (tier baz i unikatów). Wymaga tylko biblioteki standardowej.
 """
 import argparse, collections, datetime, json, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -19,9 +19,8 @@ POB = RAW + "PathOfBuildingCommunity/PathOfBuilding-PoE2/dev/src/Data/"
 NS = RAW + "NeverSinkDev/NeverSink-Filter-for-PoE2/main/"
 UNIQUE_FILES = ("amulet belt body boots bow buckler crestshield crossbow dagger flask focus gloves helmet jewel mace "
                 "quarterstaff quiver ring sceptre spear staff sword talisman targe towershield traptool wand").split()
-SOURCES = {f"{n}.json": REPOE + f"data/{n}.json" for n in ("base_items", "mods", "augments")}
+SOURCES = {f"{n}.json": REPOE + f"data/{n}.json" for n in ("base_items", "item_classes", "mods")}
 SOURCES["version.txt"] = REPOE + "version.txt"
-SOURCES["essence.lua"] = POB + "Essence.lua"
 SOURCES["neversink.filter"] = NS + urllib.parse.quote("NeverSink's filter 2 - 0-SOFT.filter")
 SOURCES |= {f"unique_{n}.lua": POB + f"Uniques/{n}.lua" for n in UNIQUE_FILES}
 OPTIONAL = {"version.txt"}
@@ -117,7 +116,7 @@ def build(cache, today):
         return pool_index[key]
 
     # --- bazy ----------------------------------------------------------------
-    classes = {c: s["id"] for s in rules["slots"] for c, _ in s["classes"]}
+    classes = {c: s["id"] for s in rules["slots"] for c in s["classes"]}
     bases, seen = [], set()
     for iid, v in items.items():
         cls, tags = v["item_class"], v["tags"]
@@ -199,122 +198,64 @@ def build(cache, today):
             cls, blvl = cls_of.get(u["b"], (None, 0))
             if any("No longer obtainable" in s for s in src):
                 continue
-            u |= {"c": cls or f, "l": lvl or blvl, "x": body, "t": utier.get(u["b"], "C")}
+            u |= {"f": f, "c": cls or f, "l": lvl or blvl, "x": body, "t": utier.get(u["b"], "C")}
             boss = [s for s in src if s.startswith("Drops from")]
             if len(body) > 14:      # np. Mageblood: dziesiątki wariantów do wyboru
                 u["x"], u["m"] = body[:14], len(body) - 14
             if src: u["s"] = "; ".join(src)
             u["g"] = (["boss-drop"] if boss else []) + (["high-value"] if u["t"] in "SA" else [])
             uniques.append(u)
+    # baza spoza eksportu (np. Timeless Jewel): klasa jak u reszty unikatów z tego samego pliku
+    for u in uniques:
+        if u["c"] in UNIQUE_FILES:
+            u["c"] = collections.Counter(x["c"] for x in uniques if x["f"] == u["f"] and x["c"] not in UNIQUE_FILES).most_common(1)[0][0]
+    for u in uniques: del u["f"]
     uniques.sort(key=lambda u: ("SA?BCD".index(u["t"]), u["n"]))
-
-    # --- mapy -----------------------------------------------------------------
-    def lines_of(v): return clean(v["text"]).split("\n")
-    waystones, tablets = [], []
-    for v in items.values():
-        if v["item_class"] == "Map" and ok(v) and (m := re.fullmatch(r"Waystone \(Tier (\d+)\)", v["name"])):
-            n = int(m[1])
-            waystones.append({"n": v["name"], "tier": n, "area": 64 + n, "g": ["high-value"] if n >= 15 else []})
-        if v["item_class"] == "TowerAugmentation" and ok(v):
-            tg = set(v["tags"])
-            own = next((x for x in v["tags"] if x.startswith("tower_augment_")), "")
-            pick = lambda special: [clean(m["text"]).replace("\n", " / ") for _, m in affixes if m["domain"] == "tablet" and m["text"]
-                    and next((w["weight"] for w in m["spawn_weights"] if w["tag"] in tg), 0) > 0
-                    and any(w["tag"] == own and w["weight"] for w in m["spawn_weights"]) == special]
-            tablets.append({"n": v["name"], "l": v["drop_level"], "i": [clean(mods[i]["text"]) for i in v["implicits"]],
-                            "x": pick(True), "common": len(pick(False))})
-            common_tablet = pick(False)
-    waystones.sort(key=lambda w: -w["tier"])
-    affix = []
-    for k, m in affixes:
-        if m["domain"] == "area" and m["text"] and next((w["weight"] for w in m["spawn_weights"] if w["tag"] in ("map_key_highest", "default")), 0) > 0:
-            ls = lines_of(m)
-            cut = next((i for i, x in enumerate(ls) if "found in" in x), len(ls))
-            affix.append({"a": "P" if m["generation_type"] == "prefix" else "S", "d": ls[:cut], "r": ls[cut:]})
-    by_name = {}
-    for v in items.values():
-        if ok(v) and v["name"] not in by_name:
-            by_name[v["name"]] = v
-    keys = [{"n": n, "t": t.upper()} for t in "sabcde" for n in ns["fragments->generic"].get(t, [])]
-
-    # --- waluty / esencje / runy (NeverSink = lista przedmiotów faktycznie w grze) ---
-    ess = {}
-    for m in re.finditer(r'name = "([^"]+)", type = "[^"]*", tierLevel = (\d+), mods = \{(.*?)\}, \}', (cache / "essence.lua").read_text()):
-        g = collections.defaultdict(list)
-        for slot, mid in re.findall(r'\["([^"]+)"\] = "([^"]+)"', m[3]):
-            if mid in mods and mods[mid]["text"]:
-                g[clean(mods[mid]["text"]).replace("\n", " / ")].append(slot)
-        ess[m[1]] = [f"{', '.join(s)}: {t}" for t, s in g.items()]
-    aug = {}
-    for iid, a in load("augments.json").items():
-        if iid in items:
-            where = lambda k, c: clean(c["target"] if isinstance(c.get("target"), str) else ", ".join(c.get("target") or [k]))
-            aug[items[iid]["name"]] = ([f"{where(k, c)}: " + " / ".join(clean(x).replace("\n", " / ") for x in c.get("stat_text") or [])
-                                        for k, c in a["categories"].items() if c.get("stat_text")], a.get("required_level"))
-    currency, missing = [], []
-    for cat, typ in (("currency", "currency"), ("rune", "sockets->general"), ("essence", "currency->essence"), ("omen", "currency->omen"),
-                     ("catalyst", "currency->catalysts"), ("emotion", "currency->emotions")):
-        got = set()
-        for t in ("s", "a", "b", "c", "d", "e", "supplymagic", "supplieslow", "supplylow"):
-            for n in ns[typ].get(t, []):
-                if n in got: continue
-                got.add(n)
-                v = by_name.get(n)
-                if not v:
-                    missing.append(n); continue
-                T = t.upper() if len(t) == 1 else "E"
-                c = {"n": n, "c": cat, "t": T, "g": ["high-value"] if T in "SA" else []}
-                desc = clean(v["properties"].get("description"))
-                if n in aug:
-                    c["x"], lv = aug[n]
-                    if lv: c["l"] = lv
-                elif ess.get(n): c["x"] = ess[n]
-                elif desc: c["x"] = desc.split("\n")
-                currency.append(c)
 
     ver = (cache / "version.txt").read_text().strip() if (cache / "version.txt").exists() else ""
     nsver = re.search(r"VERSION:\s*(\S+)", ns_text)
     out = {
         "bases": bases, "mods": {"families": families, "pools": pools}, "uniques": uniques,
-        "maps": {"waystones": waystones, "tablets": tablets, "tabletCommon": common_tablet, "affixes": affix, "keys": keys},
-        "currency": currency,
     }
+    # nazwy klas i slotów wprost z danych gry; własną etykietę mają tylko sloty zbierające kilka klas
+    names = {c: v["name"] for c, v in load("item_classes.json").items()}
+    slots = [{"id": s["id"], "label": s.get("label") or names[s["classes"][0]], "classes": [[c, names[c]] for c in s["classes"]]} for s in rules["slots"]]
+    uclasses = sorted({u["c"] for u in uniques}, key=lambda c: names[c])
     out["manifest"] = {
-        "schema": 1, "patch": ver or "nieznany", "generated": today, "filter": nsver[1] if nsver else "?",
-        "slots": rules["slots"], "breakpointMin": rules["breakpointMin"], "aliases": rules["aliases"],
-        "counts": {"bases": len(bases), "modFamilies": len(families), "uniques": len(uniques), "currency": len(currency)},
+        "schema": 2, "patch": ver or "nieznany", "generated": today, "filter": nsver[1] if nsver else "?",
+        "slots": slots, "uniqueClasses": [[c, names[c]] for c in uclasses], "breakpointMin": rules["breakpointMin"], "aliases": rules["aliases"],
+        "counts": {"bases": len(bases), "modFamilies": len(families), "uniques": len(uniques)},
     }
-    validate(out, missing, tier, {b["n"] for b in bases})
+    validate(out, tier, {b["n"] for b in bases})
     return out
 
 
-def validate(db, missing, tier, names):
+def validate(db, tier, names):
     """Zatrzymaj build, gdy po patchu zmienił się format źródeł, zamiast wydać pustą bazę."""
     err = []
-    for k, n in (("bases", 250), ("uniques", 250), ("currency", 200)):
+    for k, n in (("bases", 250), ("uniques", 250)):
         if len(db[k]) < n: err.append(f"{k}: tylko {len(db[k])} rekordów (oczekiwano >= {n})")
     for s in db["manifest"]["slots"]:
         for c, _ in s["classes"]:
             top = [b for b in db["bases"] if b["c"] == c and b["t"] in "X12"]
             if not top: err.append(f"klasa {c}: brak baz endgame")
             elif not db["mods"]["pools"][top[0]["p"]]: err.append(f"klasa {c}: pusta pula modów")
-    if len(db["maps"]["waystones"]) < 15 or not db["maps"]["tablets"] or not db["maps"]["affixes"]: err.append("mapy: brak danych")
     fam, pools = db["mods"]["families"], db["mods"]["pools"]
     if any(not f["t"] or not f["t"][0][1] for f in fam): err.append("mody: rodzina bez tierów lub tekstu")
     if any(i >= len(fam) for p in pools for i in p) or any(b["p"] >= len(pools) for b in db["bases"]): err.append("mody: błędny indeks")
     if not 78 <= max(f["t"][0][0] for f in fam if f["k"]) <= 100: err.append("mody kluczowe: podejrzany najwyższy ilvl")
-    if not any(b["t"] == "1" for b in db["bases"]) or not any(u["t"] == "S" for u in db["uniques"]) or not any(c["t"] == "S" for c in db["currency"]):
+    if not any(b["t"] == "1" for b in db["bases"]) or not any(u["t"] == "S" for u in db["uniques"]):
         err.append("filtr NeverSink: brak najwyższych tierów")
     if err: sys.exit("BŁĄD WALIDACJI:\n  " + "\n  ".join(err))
     lost = sorted(set(tier) - names)
-    print(f"Ostrzeżenia: {len(missing)} walut z filtra bez rekordu {missing[:8]}, {len(lost)} baz z filtra bez rekordu {lost[:12]}")
+    print(f"Ostrzeżenia: {len(lost)} baz z filtra bez rekordu {lost[:12]}")
 
 
 def compare(new, old):
     """Nagły ubytek danych to raczej zmiana formatu źródła niż patch."""
     err = []
     for k, was in old["manifest"]["counts"].items():
-        now = new["manifest"]["counts"][k]
+        now = new["manifest"]["counts"].get(k, was)     # moduł usunięty celowo
         if now < was * 0.8: err.append(f"{k}: {was} -> {now}")
     if err: sys.exit("BŁĄD: ubyło ponad 20% danych, nie publikuję (świadoma zmiana: --force):\n  " + "\n  ".join(err))
 

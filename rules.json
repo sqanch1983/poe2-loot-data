@@ -1,32 +1,19 @@
 {
-  "_opis": "Jedyny plik edytowany ręcznie. Reszta danych powstaje automatycznie z eksportu gry.",
+  "_opis": "Jedyny plik edytowany ręcznie. Nazwy klas i modów pochodzą z danych gry.",
   "breakpointMin": 80,
   "slots": [
-    {"id":"1h","label":"Broń 1H","classes":[["One Hand Mace","Buława"],["One Hand Sword","Miecz"],["Spear","Włócznia"],["Dagger","Sztylet"],["TrapTool","Pułapka"],["Wand","Różdżka"],["Sceptre","Berło"]]},
-    {"id":"2h","label":"Broń 2H","classes":[["Warstaff","Quarterstaff"],["Bow","Łuk"],["Crossbow","Kusza"],["Two Hand Mace","Buława 2H"],["Two Hand Sword","Miecz 2H"],["Talisman","Talizman"],["Staff","Kostur"]]},
-    {"id":"off","label":"Off-hand","classes":[["Focus","Focus"],["TowerShield","Tarcza wieżowa"],["CrestShield","Crest Shield"],["Targe","Targe"],["Buckler","Buckler"],["Quiver","Kołczan"]]},
-    {"id":"body","label":"Zbroja","classes":[["Body Armour","Zbroja"]]},
-    {"id":"helm","label":"Hełm","classes":[["Helmet","Hełm"]]},
-    {"id":"gloves","label":"Rękawice","classes":[["Gloves","Rękawice"]]},
-    {"id":"boots","label":"Buty","classes":[["Boots","Buty"]]},
-    {"id":"amulet","label":"Amulet","classes":[["Amulet","Amulet"]]},
-    {"id":"ring","label":"Pierścień","classes":[["Ring","Pierścień"]]},
-    {"id":"belt","label":"Pas","classes":[["Belt","Pas"]]},
-    {"id":"jewel","label":"Klejnot","classes":[["Jewel","Klejnot"]]}
+    {"id": "1h", "label": "One Hand Weapons", "classes": ["One Hand Mace", "One Hand Sword", "Spear", "Dagger", "TrapTool", "Wand", "Sceptre"]},
+    {"id": "2h", "label": "Two Hand Weapons", "classes": ["Warstaff", "Bow", "Crossbow", "Two Hand Mace", "Two Hand Sword", "Talisman", "Staff"]},
+    {"id": "off", "label": "Off-hand", "classes": ["Focus", "TowerShield", "CrestShield", "Targe", "Buckler", "Quiver"]},
+    {"id": "body", "classes": ["Body Armour"]},
+    {"id": "helm", "classes": ["Helmet"]},
+    {"id": "gloves", "classes": ["Gloves"]},
+    {"id": "boots", "classes": ["Boots"]},
+    {"id": "amulet", "classes": ["Amulet"]},
+    {"id": "ring", "classes": ["Ring"]},
+    {"id": "belt", "classes": ["Belt"]},
+    {"id": "jewel", "classes": ["Jewel"]}
   ],
-  "keyMods": [
-    "^MovementVelocity$", "^IncreasedLife$", "^MaximumLifeIncreasePercent$", "^(Fire|Cold|Lightning|Chaos)Resistance$", "^AllResistances$",
-    "^BaseSpirit$", "^LocalIncreasedSpiritPercent$", "SkillGemLevel", "^LocalPhysicalDamagePercent$", "^LocalPhysicalDamage$",
-    "^LocalIncreasedAttackSpeed$", "^IncreasedAttackSpeed$", "^IncreasedCastSpeed$", "^LocalCriticalStrike", "^CriticalStrike", "^SpellCriticalStrike", "^AttackCriticalStrike",
-    "^(Wand|Staff)MoreSpellDamage$", "^SpellDamage$", "^DamageGainedAs", "^Local(Fire|Cold|Lightning)Damage$", "^IncreasedWeaponElementalDamagePercent$",
-    "^LocalEvasionRatingIncreasePercent$", "^LocalEnergyShieldPercent$", "^LocalPhysicalDamageReductionRatingPercent$", "^Local(ArmourAndEnergyShield|ArmourAndEvasion|EvasionAndEnergyShield)$",
-    "^EvasionAppliesToDeflection$", "^EnergyShield$", "^GlobalEnergyShieldPercent$", "^ItemFoundRarityIncrease", "^AdditionalAmmo$", "^AdditionalArrow",
-    "^AllAttributes$", "^DamageWithBowSkills$", "^AlliesInPresenceAllDamage$", "^MinionLife$"
-  ],
-  "aliases": {
-    "zycie":"life","szybkosc":"speed","ruch":"movement speed","ms":"movement speed","res":"resist","resy":"resist","odpornosc":"resist","odpornosci":"resist",
-    "ogien":"fire","zimno":"cold","blyskawice":"lightning","chaos res":"chaos resist","gem":"to level of all","gem level":"to level of all","gem lvl":"to level of all","lvl":"to level of all",
-    "pancerz":"armour","unik":"evasion","es":"energy shield","tarcza":"energy shield","kryt":"critical","crit":"critical","as":"attack speed","cs":"cast speed",
-    "phys":"physical damage","fizyczne":"physical damage","obrazenia":"damage","mr":"rarity","mf":"rarity","rzadkosc":"rarity","atrybuty":"attributes","mana":"mana","miniony":"minion"
-  }
+  "keyMods": ["^MovementVelocity$", "^IncreasedLife$", "^MaximumLifeIncreasePercent$", "^(Fire|Cold|Lightning|Chaos)Resistance$", "^AllResistances$", "^BaseSpirit$", "^LocalIncreasedSpiritPercent$", "SkillGemLevel", "^LocalPhysicalDamagePercent$", "^LocalPhysicalDamage$", "^LocalIncreasedAttackSpeed$", "^IncreasedAttackSpeed$", "^IncreasedCastSpeed$", "^LocalCriticalStrike", "^CriticalStrike", "^SpellCriticalStrike", "^AttackCriticalStrike", "^(Wand|Staff)MoreSpellDamage$", "^SpellDamage$", "^DamageGainedAs", "^Local(Fire|Cold|Lightning)Damage$", "^IncreasedWeaponElementalDamagePercent$", "^LocalEvasionRatingIncreasePercent$", "^LocalEnergyShieldPercent$", "^LocalPhysicalDamageReductionRatingPercent$", "^Local(ArmourAndEnergyShield|ArmourAndEvasion|EvasionAndEnergyShield)$", "^EvasionAppliesToDeflection$", "^EnergyShield$", "^GlobalEnergyShieldPercent$", "^ItemFoundRarityIncrease", "^AdditionalAmmo$", "^AdditionalArrow", "^AllAttributes$", "^DamageWithBowSkills$", "^AlliesInPresenceAllDamage$", "^MinionLife$"],
+  "aliases": {"ms": "movement speed", "res": "resist", "chaos res": "chaos resist", "gem": "to level of all", "gem level": "to level of all", "gem lvl": "to level of all", "es": "energy shield", "crit": "critical", "as": "attack speed", "cs": "cast speed", "phys": "physical damage", "mr": "rarity", "mf": "rarity"}
 }

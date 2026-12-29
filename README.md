@@ -8,14 +8,14 @@ sprawdza go i publikuje tylko wtedy, gdy dane się zmieniły. Aplikacja czyta `v
 | `db.json` | gotowa baza |
 | `version.json` | patch, data budowy i wersja schematu |
 | `build_db.py` | pobieranie, przetwarzanie, walidacja |
-| `rules.json` | **jedyny plik edytowany ręcznie**: sloty, kluczowe mody, próg breakpointu, polskie aliasy |
+| `rules.json` | **jedyny plik edytowany ręcznie**: sloty, kluczowe mody, próg breakpointu, skróty wyszukiwania |
 
 Gdy uruchomienie w zakładce Actions jest czerwone, źródło zmieniło format. Aplikacja zostaje wtedy na ostatniej dobrej bazie.
 
 ## Źródła
 
-- [RePoE (PoE2)](https://github.com/repoe-fork/poe2): bazy, mody, runy
-- [Path of Building PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT): unikaty, esencje
-- [NeverSink Filter for PoE2](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2) (MIT, (c) 2026 NeverSink): tiery baz i ekonomii
+- [RePoE (PoE2)](https://github.com/repoe-fork/poe2): bazy, mody, nazwy klas
+- [Path of Building PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (MIT): unikaty
+- [NeverSink Filter for PoE2](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2) (MIT, (c) 2026 NeverSink): tiery baz i unikatów
 
 Dane gry (c) Grinding Gear Games. Projekt fanowski, niepowiązany z GGG.
