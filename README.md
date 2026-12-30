@@ -19,3 +19,7 @@ Gdy uruchomienie w zakładce Actions jest czerwone, źródło zmieniło format. 
 - [NeverSink Filter for PoE2](https://github.com/NeverSinkDev/NeverSink-Filter-for-PoE2) (MIT, (c) 2026 NeverSink): tiery baz i unikatów
 
 Dane gry (c) Grinding Gear Games. Projekt fanowski, niepowiązany z GGG.
+
+## Ceny
+
+`prices.py` (workflow „Ceny”, co godzinę) pobiera z [poe2scout.com](https://poe2scout.com) ceny w Divine Orbach dla bieżącej ligi softcore i zapisuje `prices.json` w osobnej gałęzi `prices`, która ma zawsze jeden commit. Gdy pobieranie się nie uda, zostaje poprzedni plik.

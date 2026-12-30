@@ -1,0 +1,29 @@
+name: Ceny
+on:
+  schedule:
+    - cron: "41 * * * *"   # co godzinę
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [prices.py, .github/workflows/prices.yml]
+permissions:
+  contents: write
+concurrency: prices
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 prices.py /tmp/prices.json
+      # osobna gałąź z jednym commitem, żeby cogodzinne zmiany nie powiększały repozytorium
+      - name: Publikuj w gałęzi prices
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan prices
+          git rm -rfq .
+          cp /tmp/prices.json prices.json
+          git add prices.json
+          git commit -qm "Ceny"
+          git push -qf origin prices
