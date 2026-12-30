@@ -19,8 +19,9 @@ POB = RAW + "PathOfBuildingCommunity/PathOfBuilding-PoE2/dev/src/Data/"
 NS = RAW + "NeverSinkDev/NeverSink-Filter-for-PoE2/main/"
 UNIQUE_FILES = ("amulet belt body boots bow buckler crestshield crossbow dagger flask focus gloves helmet jewel mace "
                 "quarterstaff quiver ring sceptre spear staff sword talisman targe towershield traptool wand").split()
-SOURCES = {f"{n}.json": REPOE + f"data/{n}.json" for n in ("base_items", "item_classes", "mods")}
+SOURCES = {f"{n}.json": REPOE + f"data/{n}.json" for n in ("base_items", "item_classes", "mods", "augments")}
 SOURCES["version.txt"] = REPOE + "version.txt"
+SOURCES["essence.lua"] = POB + "Essence.lua"
 SOURCES["neversink.filter"] = NS + urllib.parse.quote("NeverSink's filter 2 - 0-SOFT.filter")
 SOURCES |= {f"unique_{n}.lua": POB + f"Uniques/{n}.lua" for n in UNIQUE_FILES}
 OPTIONAL = {"version.txt"}
@@ -115,6 +116,36 @@ def build(cache, today):
             pools.append(sorted(fams, key=lambda i: (-families[i]["k"], -families[i]["t"][0][0], families[i]["g"])))
         return pool_index[key]
 
+    # --- osobne pule: mody z desekracji i zaklęcia z korupcji (ulepszanie) -----
+    extra = {"fam": [], "pools": []}
+    xfam, xpool = {}, {}
+    lich = {"Amanamu": "Omen of the Liege", "Kurgal": "Omen of the Blackblooded", "Ulaman": "Omen of the Sovereign"}
+
+    def craft_pool(tags, domain, kinds):
+        found = {}
+        for k, v in mods.items():
+            if v["domain"] != domain or v["generation_type"] not in kinds or not v["text"] or "[DNT" in v["text"]:
+                continue
+            if next((w["weight"] for w in v["spawn_weights"] if w["tag"] in tags), 0) <= 0:
+                continue
+            txt = clean(v["text"]).replace("\n", " / ")
+            key = (v["type"], v["generation_type"], tuple(s["id"] for s in v["stats"]))
+            if key not in found or found[key]["l"] < v["required_level"]:
+                f = {"a": {"prefix": "P", "suffix": "S"}.get(v["generation_type"], "C"), "l": v["required_level"], "x": txt}
+                who = next((l for l in lich if l in v["name"]), None)
+                if who: f["o"] = who
+                found[key] = f
+        ids = []
+        for f in found.values():
+            sig = tuple(sorted(f.items()))
+            if sig not in xfam:
+                xfam[sig] = len(extra["fam"]); extra["fam"].append(f)
+            ids.append(xfam[sig])
+        ids = tuple(sorted(set(ids), key=lambda i: (extra["fam"][i]["a"], extra["fam"][i]["x"])))
+        if ids not in xpool:
+            xpool[ids] = len(extra["pools"]); extra["pools"].append(list(ids))
+        return xpool[ids]
+
     # --- bazy ----------------------------------------------------------------
     classes = {c: s["id"] for s in rules["slots"] for c in s["classes"]}
     bases, seen = [], set()
@@ -143,6 +174,8 @@ def build(cache, today):
         if imp:
             b["i"] = imp
         b["p"] = pool(set(tags), v["domain"])
+        b["e"] = craft_pool(set(tags), "desecrated", ("prefix", "suffix"))
+        b["o"] = craft_pool(set(tags), v["domain"], ("corrupted",))
         g = []
         if t in "X12": g.append("crafting-base")
         if t == "X": g.append("exotic")
@@ -212,10 +245,13 @@ def build(cache, today):
     for u in uniques: del u["f"]
     uniques.sort(key=lambda u: ("SA?BCD".index(u["t"]), u["n"]))
 
+    craft = extra | build_craft(rules, items, mods, load("augments.json"), (cache / "essence.lua").read_text(), ns_text, classes)
+    craft["lich"] = lich
+
     ver = (cache / "version.txt").read_text().strip() if (cache / "version.txt").exists() else ""
     nsver = re.search(r"VERSION:\s*(\S+)", ns_text)
     out = {
-        "bases": bases, "mods": {"families": families, "pools": pools}, "uniques": uniques,
+        "bases": bases, "mods": {"families": families, "pools": pools}, "uniques": uniques, "craft": craft,
     }
     # nazwy klas i slotów wprost z danych gry; własną etykietę mają tylko sloty zbierające kilka klas
     names = {c: v["name"] for c, v in load("item_classes.json").items()}
@@ -224,10 +260,56 @@ def build(cache, today):
     out["manifest"] = {
         "schema": 2, "patch": ver or "nieznany", "generated": today, "filter": nsver[1] if nsver else "?",
         "slots": slots, "uniqueClasses": [[c, names[c]] for c in uclasses], "breakpointMin": rules["breakpointMin"], "aliases": rules["aliases"],
-        "counts": {"bases": len(bases), "modFamilies": len(families), "uniques": len(uniques)},
+        "counts": {"bases": len(bases), "modFamilies": len(families), "uniques": len(uniques),
+                   "currencies": len(craft["cur"]), "essences": len(craft["ess"]), "augments": len(craft["aug"])},
     }
     validate(out, tier, {b["n"] for b in bases})
     return out
+
+
+def build_craft(rules, items, mods, augments, essence, ns_text, classes):
+    """Dane do kolejności ulepszania: waluty z opisami z gry, esencje i to, co można włożyć w gniazda."""
+    r = rules["craft"]
+    # tylko to, co filtr nadal obsługuje: wycofane waluty (np. część omenów) zostają pominięte
+    in_filter = set(re.findall(r'"([^"\n]+)"', "\n".join(re.findall(r"^#?\s*BaseType .*$", ns_text, re.M))))
+    want = [re.compile(p) for p in r["currencies"]]
+    cur = {}
+    for v in items.values():
+        d = clean((v.get("properties") or {}).get("description"))
+        if v["name"] in in_filter and d and v["release_state"] == "released" and any(w.search(v["name"]) for w in want):
+            cur[v["name"]] = re.sub(r"\s*\n\s*", " ", d)
+
+    grades = (("Lesser ", "L"), ("Greater ", "G"), ("Perfect ", "P"))
+    ess = []
+    for name, lvl, body in re.findall(r'name = "([^"]+)".*?tierLevel = (\d+), mods = \{(.*?)\}, \}', essence):
+        grade = next((g for p, g in grades if name.startswith(p)), "N")
+        d = next((clean(v["properties"].get("description")) for v in items.values() if v["name"] == name), "")
+        if grade == "N" and "Removes a random" in d: grade = "C"
+        if name not in in_filter: continue
+        by_class = {}
+        for cls, mid in re.findall(r'\["([^"]+)"\] = "([^"]+)"', body):
+            m = mods.get(mid)
+            if cls in classes and m and m["text"]:
+                a = {"prefix": "P", "suffix": "S"}.get(m["generation_type"], "?")
+                by_class.setdefault((a, clean(m["text"]).replace("\n", " / "), m["required_level"]), []).append(cls)
+        if by_class:
+            ess.append({"n": name, "g": grade, "m": [[a, t, l, c] for (a, t, l), c in by_class.items()]})
+
+    aug = []
+    for iid, a in augments.items():
+        b = items.get(iid)
+        if not b or b["release_state"] != "released" or "[DNT" in b["name"]:
+            continue
+        eff = []
+        for cat, v in a["categories"].items():
+            cl = r["augmentClasses"].get(cat)
+            if cl and v.get("stat_text"):
+                eff.append([[c for c in cl if c in classes], clean(" / ".join(v["stat_text"])).replace("\n", " / ")])
+        if eff:
+            aug.append({"n": b["name"], "k": clean(a["type_name"]), "l": a.get("required_level") or 1, "e": eff} | ({"u": clean(a["limit"])} if a.get("limit") else {}))
+    unknown = {c for a in augments.values() for c in a["categories"]} - set(r["augmentClasses"])
+    if unknown: print("Ostrzeżenie: nieznane kategorie gniazd", sorted(unknown))
+    return {"cur": cur, "ess": ess, "aug": aug, "minLevel": r["minLevel"], "quality": r["quality"], "bones": r["bones"]}
 
 
 def validate(db, tier, names):
@@ -246,6 +328,11 @@ def validate(db, tier, names):
     if not 78 <= max(f["t"][0][0] for f in fam if f["k"]) <= 100: err.append("mody kluczowe: podejrzany najwyższy ilvl")
     if not any(b["t"] == "1" for b in db["bases"]) or not any(u["t"] == "S" for u in db["uniques"]):
         err.append("filtr NeverSink: brak najwyższych tierów")
+    cr = db["craft"]
+    need = ("Orb of Transmutation", "Orb of Augmentation", "Regal Orb", "Exalted Orb", "Chaos Orb", "Orb of Annulment", "Divine Orb", "Vaal Orb")
+    if missing := [n for n in need if n not in cr["cur"]]: err.append(f"ulepszanie: brak walut {missing}")
+    if len(cr["ess"]) < 40 or len(cr["aug"]) < 100: err.append(f"ulepszanie: {len(cr['ess'])} esencji, {len(cr['aug'])} wkładek do gniazd")
+    if any(i >= len(cr["fam"]) for p in cr["pools"] for i in p): err.append("ulepszanie: błędny indeks")
     if err: sys.exit("BŁĄD WALIDACJI:\n  " + "\n  ".join(err))
     lost = sorted(set(tier) - names)
     print(f"Ostrzeżenia: {len(lost)} baz z filtra bez rekordu {lost[:12]}")
